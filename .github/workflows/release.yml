@@ -58,7 +58,8 @@ jobs:
           Compress-Archive -Path "target\x86_64-pc-windows-gnu\release\trynt-guest.exe","LICENSE","THIRD_PARTY_NOTICES.md" -DestinationPath "dist\trynt-guest-amd64.zip" -Force
           Get-FileHash dist\*.zip -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path -Leaf $_.Path)" } | Set-Content dist\SHA256SUMS
           Get-Content dist\SHA256SUMS
-      - name: Attest Build Provenance
+      - name: Attest Build Provenance (public repos)
+        if: github.event.repository.private == false
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
