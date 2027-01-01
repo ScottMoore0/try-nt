@@ -1,0 +1,85 @@
+name: Release Windows Portable Bundle
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+      - name: Install QEMU for trimmed portable bundle
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "C:\Program Files\qemu\qemu-system-x86_64.exe")) {
+            choco install qemu --no-progress -y
+          }
+          if (-not (Test-Path "C:\Program Files\qemu\qemu-system-x86_64.exe")) {
+            throw "QEMU installation not found at C:\Program Files\qemu"
+          }
+      - name: Build TryNT.exe and trynt-guest.exe
+        run: |
+          cargo build --release -p trynt
+          cargo build --release -p trynt-guest --target x86_64-pc-windows-gnu
+      - name: Optional Authenticode Code Signing Hook
+        shell: pwsh
+        env:
+          SIGN_CERT_PFX_B64: ${{ secrets.SIGN_CERT_PFX_B64 }}
+          SIGN_CERT_PASSWORD: ${{ secrets.SIGN_CERT_PASSWORD }}
+        run: |
+          if (-not $env:SIGN_CERT_PFX_B64) {
+            Write-Host "No signing cert configured; skipping Authenticode signing."
+            exit 0
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP "cert.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGN_CERT_PFX_B64))
+          signtool sign /f $pfx /p $env:SIGN_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 target\release\TryNT.exe target\x86_64-pc-windows-gnu\release\trynt-guest.exe
+          Remove-Item -Force $pfx
+      - name: Stage self-contained portable bundle & SHA256SUMS
+        shell: pwsh
+        run: |
+          $stage = "dist\TryNT"
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item target\release\TryNT.exe $stage\
+          Copy-Item target\x86_64-pc-windows-gnu\release\trynt-guest.exe $stage\
+          Copy-Item LICENSE, THIRD_PARTY_NOTICES.md, README.md $stage\
+          .\scripts\trim-qemu.ps1 -QemuDir "C:\Program Files\qemu" -OutDir "$stage\qemu"
+          Compress-Archive -Path "$stage\*" -DestinationPath "dist\TryNT-windows-x86_64.zip" -Force
+          Compress-Archive -Path "target\x86_64-pc-windows-gnu\release\trynt-guest.exe","LICENSE","THIRD_PARTY_NOTICES.md" -DestinationPath "dist\trynt-guest-amd64.zip" -Force
+          Get-FileHash dist\*.zip -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path -Leaf $_.Path)" } | Set-Content dist\SHA256SUMS
+          Get-Content dist\SHA256SUMS
+      - name: Attest Build Provenance (public repos)
+        if: github.event.repository.private == false
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/TryNT-windows-x86_64.zip
+            dist/trynt-guest-amd64.zip
+            dist/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TryNT-windows-x86_64
+          path: |
+            dist/TryNT-windows-x86_64.zip
+            dist/trynt-guest-amd64.zip
+            dist/SHA256SUMS
+      - name: Publish GitHub Release on Tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $repo = "${{ github.repository }}"
+          $notes = "Portable Windows 11 launcher for evaluating unmodified official LiberNT builds using bundled QEMU + WHPX. Verify build provenance with: gh attestation verify TryNT-windows-x86_64.zip --repo $repo"
+          gh release create $tag dist/TryNT-windows-x86_64.zip dist/trynt-guest-amd64.zip dist/SHA256SUMS --title "Try NT $tag" --notes $notes

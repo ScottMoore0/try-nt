@@ -1,0 +1,20 @@
+[package]
+name = "trynt"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "TryNT"
+path = "src/main.rs"
+
+[dependencies]
+base64.workspace = true
+directories.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+trynt-proto = { path = "../proto" }
+trynt-vm = { path = "../vm" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true

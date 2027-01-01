@@ -1,0 +1,18 @@
+[package]
+name = "trynt-vm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+base64.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+trynt-proto = { path = "../proto" }
+ureq.workspace = true
+zip.workspace = true
+zstd.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true

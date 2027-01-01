@@ -1,0 +1,16 @@
+[package]
+name = "trynt-guest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "trynt-guest"
+path = "src/main.rs"
+
+[dependencies]
+base64.workspace = true
+trynt-proto = { path = "../proto" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true

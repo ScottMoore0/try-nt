@@ -1,0 +1,7 @@
+/target/
+/dist/
+*.qcow2
+*.img
+*.fd
+*.log
+*.ppm
